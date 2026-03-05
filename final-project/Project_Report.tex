@@ -1,0 +1,228 @@
+\documentclass[12pt]{report}
+
+\title{CSI-370 Final Project Report}
+\author{Hayden \and Logan}
+\date{December 09, 2025}
+
+\usepackage{minted}
+
+\usepackage{float}
+\usepackage{graphicx}
+
+\usepackage{fontspec}
+\setmainfont{Arial}
+% \setmonofont{Menlo}
+
+\usepackage{listings}
+\lstset{
+	numbers=left,
+	language=[x86masm]Assembler,
+	numberstyle=\tiny\color{gray},
+	breaklines=true,
+	stringstyle=\color{blue},
+	stepnumber=1,
+	frame=single,
+	keywordstyle=\color{blue},
+	commentstyle=\color{teal},
+	rulecolor=\color{black},
+	basicstyle=\ttfamily,
+	tabsize=4
+	}
+
+\begin{document}
+\maketitle
+
+
+\section*{What did we make?}
+For our final project, we created Tic-Tac-Toe in Assembly. C++ was used for console input/output and some basic input validation. The project outputs a small three-by-three grid to the window and asks each player to select a square. After picking the square, the board is updated to reflect the choice the player made. The current player is swapped after every round automatically. Players are able to win or tie based on the rules of a regular Tic-Tac-Toe game. After winning, a message is displayed to the console based on who won or if the game tied.
+
+\section*{Why did we make this?}
+We chose to create Tic-Tac-Toe in Assembly for a few reasons. One reason is that it is a simple enough game to play. The game does not contain complex game-play rules nor complex win conditions. Players select which team they would like to be on, `X' or `O'. They are required to pick the square they would like to place their piece in. Players must pick an unoccupied square and the current player swaps after each round. A player wins by marking their piece in three spots in a column, row, or a diagonal. If the players place their pieces in a combination where there is no winner, the game simply ends with a tie. The second reason is that due of the simplicity of the game, implementing it in the given time frame in Assembly seemed reasonable. Because most of the game essentially involves going in a loop (placing your mark, checking if you won, and swapping players), we would be able to use the core concepts we learned in the class and apply them to a simple, but real-world example. Labels would be used to repeat the main game-play logic and for parts such as checking for win conditions.
+
+\section*{How did we create it?}
+We used Assembly for all of the game logic and C++ for console input/output. C++ was also used for input validation.
+To operate the game, we utilize several labels for game functions. The label \texttt{mainLoop} is responsible for the main game loop. It calls the C++ functions that display the board and validate input. The \texttt{checkOccupiedSquare} label is responsible for checking if the player enters a square that is already occupied.
+
+To keep track of the current state of the Tic-Tac-Toe board, we use an array. In our Assembly code, we define the array as a empty byte-array containing 9 elements---one byte for each square. When the players pick a square, we store their letter in the array. The index is the square they chose. Empty squares are represented by a null byte.
+
+When the game starts, players are prompted to enter the square they would to place their piece in. For our game, `X' always goes first. A C++ function is responsible for displaying the board and displaying the prompt to the player. When the user selects a square, a C++ function, \texttt{askForSquareNumber()} is responsible for performing some basic input validation by checking if the input is a number and if the square is inside of the valid range of 0--9. Once the input is validated, it returns the the number the player entered minus 1 (to convert from 1-based indexing to 0-based indexing). The player's chosen index is then checked in the array to see if it has been taken already. If it has been taken, we jump to the \texttt{handleOccupiedSquareError} label. This invokes a C++ function that tells the user the square has been taken already and prompts them to pick again. After that, the board gets updated with the new move. Listing \ref{listing:mainLoop} shows a code snippet of these functions in Assembly.
+
+\begin{listing}[H] % even if I do !h, it still moves it to the next section. H forces it to be at this section
+\begin{lstlisting}
+mainLoop:
+; Pass the array to the C++ function.
+lea rcx, boardState
+call displayBoard
+
+lea rcx, currentPlayer
+call askForSquareNumber
+mov playerInput, al
+
+checkOccupiedSquare:
+lea rsi, boardState
+movzx rcx, playerInput
+
+; Check if the index of the player's chosen
+; square is occupied in the array.
+mov al, [rsi + rcx]
+
+; check to see if the value at the index is 0
+test al, al
+
+jnz handleOccupiedSquareError
+
+; ...other code...
+
+handleOccupiedSquareError:
+; display message to user and
+; go back to the main loop
+call clearScreen
+lea rcx, squareOccupiedMessage
+call displayMessage
+jmp mainLoop
+\end{lstlisting}
+\caption{Code snippet responsible for picking a square.}
+\label{listing:mainLoop}
+\end{listing}
+
+After the selection is validates, the board can then be updated to reflect the new move and win conditions can be checked.
+\begin{listing}[H]
+\begin{lstlisting}
+; previous code...
+
+updateBoardWithNewMove:
+; move input into al
+movzx rax, [playerInput]
+; move the current team to bl
+mov bl, [currentPlayer]
+; update the array based on playerInput index
+mov [rsi + rax], bl
+
+checkWinConditions:
+; ...
+\end{lstlisting}
+\caption{Code snippet for updating the board.}
+\label{listing:updateBoard}
+\end{listing}
+
+
+\section*{Challenges we encountered}
+We faced some challenges trying to figure out how to calculate win and tie conditions. Because this is our first time learning assembly, we had to take a step back and rework how each turn would be calculated.
+
+Similarly, working together was a bit difficult in terms of collaboration. We both had to utilize virtual machines for this course and had to then start a collaborative session in Visual Studio, share the link with the other person, and then accept them and grant permissions to write code. As there were some connectivity issues and parts of files not reflecting the newest changes, it was frustrating to collaborate and implement our parts of the code at the same time. The use of virtual machines also added significant input delay due to the machines being hosted in the United States. The virtual machines did not have the highest specs to them, so compilation was relatively slow, adding to more time in-between writing the code and waiting to test it.
+
+\section*{Solutions}
+To solve the issue of collaboration, we each implemented different parts of the game. Logan implemented the win conditions and worked on some of function responsible for displaying the board in C++. Hayden implemented the parts responsible for handling the state of the board, such as saving the player's input, and checking for occupied squares. Because we had previously planned out how we wanted to organize our code, this might it easier to do each person's part. It was also often easier to write the code on our laptops and then paste the code into the virtual machines.
+
+To check win conditions, we divided the logic into three sections: row, column, and diagonal.
+
+\subsection*{Rows}
+For the row logic, we first compare the current player with the first square of the first row. If these are a match, we compare the current player with the next square. We then compare the current player again with the 3rd square. If these are a match, we jump to the portion of our code that handles the output for a player winning.  If these fail, we jump to our code to check the second row. The same logic applies, and if these checks fail, the third row is checked. Listing \ref{listing:winConditions} shows the code that is used to check the win conditions for rows. Only row one's code is fully shown, however, the logic is similar for the two other rows, just with different indexes into the array.
+\begin{listing}[H]
+\begin{lstlisting}
+checkWinConditions:
+lea rsi, boardState
+mov rbx, [rsi + rax]
+mov bl, currentPlayer ; load the current player into the bl register.
+	
+checkRowOne:
+cmp bl, boardState[0]; Compare bl with  first square on the board
+jne checkRowTwo		; The two squares are not the same, check the second row
+cmp bl, boardState[1]	; The first square matches the current player, check the second square
+jne checkRowTwo		; Second square and player do not match, start checking the second row
+cmp bl, boardState[2]	; First and second square are the same, check the third one
+jne checkRowTwo		; The squares do not match
+jmp playerHasWon		; The squares all match. Jump to the label to print the win message.
+
+checkRowTwo:
+; similar to checkRowOne...
+
+checkRowThree:
+; similar to checkRowTwo...
+\end{lstlisting}
+\caption{Code snippet responsible for checking win conditions for rows.}
+\label{listing:winConditions}
+\end{listing}
+
+When all row checking logic fails, the code moves to the logic that checks columns.
+
+\subsection*{Columns}
+For the column logic, we follow similar thinking as the row part of our program. We start at the first column (the left-most one) and compare the current player with the top-most and left-most square. If they match, we then check the left-most square on the second row. If these match, we then compare the player with the left-most bottom square. At any point, if this logic fails, we assume that there is no match and then go on to checking the second column. Lisiting \ref{listing:column_checking_logic_code} shows the code to check wins in columns.
+\begin{listing}[H]
+\begin{lstlisting}
+checkCol1:
+cmp bl, boardState[0]
+jne checkCol2
+cmp bl, boardState[3]
+jne checkCol2
+cmp bl, boardState[6]
+jne checkCol2
+jmp playerHasWon
+
+checkCol2:
+cmp bl, boardState[1]
+jne checkCol3
+cmp bl, boardState[4]
+jne checkCol3
+cmp bl, boardState[7]
+jne checkCol3
+jmp playerHasWon
+
+checkCol3:
+cmp bl, boardState[2]
+jne checkDiag1
+cmp bl, boardState[5]
+jne checkDiag1
+cmp bl, boardState[8]
+jne checkDiag1
+jmp playerHasWon
+\end{lstlisting}
+\caption{Column checking logic code}
+\label{listing:column_checking_logic_code}
+\end{listing}
+
+After all three checks of the first column complete, it is assumed the player has three-in-a-row and we jump to our winning logic.
+
+\subsection*{Diagonals}
+Based off of our row and column logic, the code to check for diagonal wins is very similar. We check the current player and compare it to the 1st, 5th, and 8th squares. Each check also has the condition to jump to the next diagonal check if the compare fails. Our next diagonal code checks the 3rd, 5th, and 7th squares. Listing \ref{listing:diagonal_checking_logic} shows the code for checking.
+\begin{listing}[H]
+\begin{lstlisting}
+checkDiag1:
+cmp bl, boardState[0]
+jne checkDiag2
+cmp bl, boardState[4]
+jne checkDiag2
+cmp bl, boardState[8]
+jne checkDiag2
+jmp playerHasWon
+
+checkDiag2:
+cmp bl, boardState[2]
+jne checkEmpty
+cmp bl, boardState[4]
+jne checkEmpty
+cmp bl, boardState[6]
+jne checkEmpty
+jmp playerHasWon
+\end{lstlisting}
+\caption{Diagonal checking logic}
+\label{listing:diagonal_checking_logic}
+\end{listing}
+
+As with our other checks, we assume the player has won if all of the previous compare instructions return an equal result.
+
+\section*{Visualizations}
+Upon startup, the player is asked to enter a number ranging from 1-9. Player X starts first and the numbers correspond to the grid. Figure \ref{fig:startup_image} shows the initial startup instructions and Figure \ref{fig:win_image} shows what happens if Player X wins the game.
+\begin{figure}
+	\includegraphics[width=\linewidth]{start.png}
+	\caption{The program asking Player X to enter a number.}
+	\label{fig:startup_image}
+\end{figure}
+
+\begin{figure}
+	\includegraphics[width=\linewidth]{win.png}
+	\caption{The program showing Player X as the winner of the game.}
+	\label{fig:win_image}
+\end{figure}
+
+\end{document}
